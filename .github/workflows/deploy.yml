@@ -1,0 +1,120 @@
+name: Deploy to Cloud Run
+
+# main = producción. Cada push a main construye la imagen y la despliega en Cloud Run.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  SERVICE: unyon-voice-backend
+  REGION: us-central1
+  # Siempre encendido y rápido (mismo criterio que Sigma / Home Health / la app anterior):
+  #   min-instances=1      una instancia siempre viva: no hay arranque en frío ("no se duerme")
+  #   no-cpu-throttling    la CPU no se pausa entre mensajes (el audio va por WebSocket)
+  #   cpu-boost            más CPU mientras arranca el contenedor
+  #   session-affinity     el WebSocket se queda en la misma instancia
+  #   timeout=3600         sesiones de hasta 1 hora (máximo de OpenAI Realtime)
+  CR_CPU: "1"
+  CR_MEMORY: 1Gi
+  CR_MIN_INSTANCES: "1"
+  CR_MAX_INSTANCES: "10"
+  CR_CONCURRENCY: "50"
+  CR_TIMEOUT: "3600"
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set environment config
+        run: |
+          # Proyecto de GCP: variable del repo GCP_PROJECT_PROD (Settings → Secrets and variables → Actions → Variables)
+          echo "project_id=${{ vars.GCP_PROJECT_PROD }}" >> $GITHUB_ENV
+          echo "runtime_sa=voice-backend-sa@${{ vars.GCP_PROJECT_PROD }}.iam.gserviceaccount.com" >> $GITHUB_ENV
+          echo "app_env=production" >> $GITHUB_ENV
+          echo "core_unyon_url=https://unyon-core-backend-897010748553.us-central1.run.app" >> $GITHUB_ENV
+
+      - name: Check configuration
+        run: |
+          if [ -z "${{ env.project_id }}" ]; then
+            echo "::error::Falta la variable GCP_PROJECT_PROD en GitHub (ver README, paso 3)."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_PROD }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Ensure Artifact Registry repository
+        run: |
+          gcloud artifacts repositories describe "${{ env.SERVICE }}" \
+            --location="${{ env.REGION }}" --project="${{ env.project_id }}" >/dev/null 2>&1 \
+          || gcloud artifacts repositories create "${{ env.SERVICE }}" \
+            --repository-format=docker --location="${{ env.REGION }}" --project="${{ env.project_id }}" \
+            --description="Imágenes de ${{ env.SERVICE }}"
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push image
+        run: |
+          IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.project_id }}/${{ env.SERVICE }}/${{ env.SERVICE }}"
+          docker build --tag "$IMAGE:${{ github.sha }}" --tag "$IMAGE:latest" .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE }}
+          region: ${{ env.REGION }}
+          project_id: ${{ env.project_id }}
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.project_id }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
+          # Llaves desde Secret Manager (mismo nombre del secreto que de la variable)
+          secrets: |
+            VC_DATABASE_URL=VC_DATABASE_URL:latest
+            VC_OPENAI_API_KEY=VC_OPENAI_API_KEY:latest
+            VC_REDIS_URL_NORMAS_POLICIALES=VC_REDIS_URL_NORMAS_POLICIALES:latest
+            VC_CORE_UNYON_API_KEY=VC_CORE_UNYON_API_KEY:latest
+            VC_SMTP_PASSWORD=VC_SMTP_PASSWORD:latest
+          env_vars: |
+            APP_ENV=${{ env.app_env }}
+            APP_VERSION=${{ github.sha }}
+            VC_CORS_ORIGINS=*
+            VC_OPENAI_REALTIME_MODEL=gpt-realtime-2
+            VC_OPENAI_TRANSCRIPTION_MODEL=gpt-4o-transcribe
+            VC_OPENAI_CHAT_MODEL=gpt-5.6-sol
+            VC_CORE_UNYON_API_URL=${{ env.core_unyon_url }}
+            VC_CORE_UNYON_APP_KEY=voice_coach
+            VC_SMTP_USER=${{ vars.VC_SMTP_USER }}
+          flags: >-
+            --service-account=${{ env.runtime_sa }}
+            --allow-unauthenticated
+            --cpu=${{ env.CR_CPU }}
+            --memory=${{ env.CR_MEMORY }}
+            --min-instances=${{ env.CR_MIN_INSTANCES }}
+            --max-instances=${{ env.CR_MAX_INSTANCES }}
+            --concurrency=${{ env.CR_CONCURRENCY }}
+            --timeout=${{ env.CR_TIMEOUT }}
+            --session-affinity
+            --cpu-boost
+            --no-cpu-throttling
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "${{ env.SERVICE }}" --region "${{ env.REGION }}" \
+                --project "${{ env.project_id }}" --format 'value(status.url)')
+          echo "Servicio: $URL"
+          curl -fsS "$URL/health"

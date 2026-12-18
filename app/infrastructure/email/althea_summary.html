@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumen de Sesión - Coach Althea</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 650px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 30px;
+            border-radius: 12px 12px 0 0;
+            text-align: center;
+        }
+        .header h1 {
+            color: white;
+            margin: 0;
+            font-size: 28px;
+        }
+        .header p {
+            color: rgba(255,255,255,0.9);
+            margin: 10px 0 0 0;
+            font-size: 16px;
+        }
+        .content {
+            background: white;
+            padding: 30px;
+            border-radius: 0 0 12px 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        .section-title {
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Coach Althea</h1>
+        <p>Soft Skills Coach</p>
+    </div>
+    
+    <div class="content">
+        <p><strong>📋 RESUMEN DE SESIÓN – COACH ALTHEA</strong></p>
+
+        <p><strong>👤 DATOS DEL PARTICIPANTE</strong><br>
+        Nombre: {nombre}<br>
+        Correo: {correo}<br>
+        Industria o Empresa: {empresa}<br>
+        Rol: {rol}<br>
+        Cultura: {tipo_cultura}</p>
+
+        <p><strong>🧠 HABILIDAD TRABAJADA</strong><br>
+        Habilidad: {competencia}<br>
+        SubTema: {subtema}<br>
+        Nivel actual: {nivel_diagnostico}<br>
+        Progreso: {puntaje_diagnostico_pct}<br>
+        Que aprendiste hoy: {que_aprendiste}</p>
+
+        <p><strong>💪 FORTALEZAS</strong><br>
+        {fortalezas}</p>
+
+        <p><strong>📉 ÁREAS DE MEJORA</strong><br>
+        {areas_mejora}</p>
+
+        <p><strong>🧩 KEY CONCEPT REVIEW</strong><br>
+        {repaso_conceptos}</p>
+
+        <p><strong>💪 REFUERZOS</strong><br>
+        {feedback_contextual}</p>
+
+        <p><strong>🔗 RECURSOS CLAVE</strong><br>
+        {referencias_texto}</p>
+
+        <p>📅 Fecha: {fecha}<br>
+        Session ID: {session_id}</p>
+
+        <div class="footer">
+            <p>Enviado automáticamente por Coach Althea<br>
+            <a href="https://sites.google.com/view/althea-politica-privacidad" style="color: #667eea;">Aviso de Privacidad</a></p>
+        </div>
+    </div>
+</body>
+</html>
