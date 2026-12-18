@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secretos: nunca al repo
+.env
+.env.*
+!.env.example
+*.json.key
+gcp-sa*.json
+
+# Documentos para cargar al RAG (no van al repo)
+documentos/
+
+# Sistema
+.DS_Store
+Thumbs.db

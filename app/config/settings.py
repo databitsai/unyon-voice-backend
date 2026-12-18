@@ -1,0 +1,71 @@
+"""Configuración del backend de voz (mismo patrón que SIGMA).
+
+Todas las variables llevan el prefijo VC_ (Voice Coach). En local se leen de `.env`;
+en Cloud Run, las llaves vienen de Secret Manager y el resto de env_vars del deploy.
+"""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    APP_ENV: str = "development"
+    APP_VERSION: str = "dev"
+
+    # Orígenes permitidos (CSV). "*" = cualquiera (solo para desarrollo).
+    VC_CORS_ORIGINS: str = "*"
+
+    # Base de datos (Supabase, pooler 6543). Una sola BD: la de los usuarios.
+    # Secret Manager: VC_DATABASE_URL
+    VC_DATABASE_URL: str = ""
+
+    # OpenAI. Secret Manager: VC_OPENAI_API_KEY
+    VC_OPENAI_API_KEY: str = ""
+    VC_OPENAI_REALTIME_MODEL: str = "gpt-realtime-2"
+    VC_OPENAI_TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe"
+    VC_OPENAI_CHAT_MODEL: str = "gpt-5.6-sol"
+    VC_OPENAI_IDLE_TIMEOUT_SECONDS: int = 600
+
+    # Frases extra (CSV) que se descartan como transcripción "alucinada".
+    VC_BLOCKED_TRANSCRIPTS: str = ""
+
+    # Redis (RAG) por coach. Secret Manager: VC_REDIS_URL_<SYSTEM_KEY>
+    VC_REDIS_URL: str = ""
+    VC_REDIS_URL_NORMAS_POLICIALES: str = ""
+    VC_REDIS_URL_SOPORTE_TECNICO: str = ""
+    VC_REDIS_URL_COACH_COMERCIAL: str = ""
+    VC_REDIS_URL_SOFT_SKILLS: str = ""
+
+    # CORE-UNYON: única fuente de prompts. Secret Manager: VC_CORE_UNYON_API_KEY
+    VC_CORE_UNYON_API_URL: str = ""
+    VC_CORE_UNYON_API_KEY: str = ""
+    VC_CORE_UNYON_APP_KEY: str = "voice_coach"
+    VC_CORE_UNYON_SERVICE_KEY: str = "coach"
+    VC_CORE_UNYON_PROMPTS_TTL_SECONDS: int = 60
+
+    # Correo de resumen de Althea. Secret Manager: VC_SMTP_PASSWORD
+    VC_SMTP_HOST: str = "smtp.gmail.com"
+    VC_SMTP_PORT: int = 587
+    VC_SMTP_USER: str = ""
+    VC_SMTP_PASSWORD: str = ""
+    VC_SMTP_FROM_NAME: str = "Althea Soft Skills Coach"
+
+    def redis_url_for(self, system_key: str | None) -> str:
+        """URL de Redis del coach (VC_REDIS_URL_<SYSTEM_KEY>) o la general (VC_REDIS_URL)."""
+        if system_key:
+            url = getattr(self, f"VC_REDIS_URL_{system_key.upper()}", "")
+            if url:
+                return url
+        return self.VC_REDIS_URL
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.VC_CORS_ORIGINS.split(",") if o.strip()] or ["*"]
+
+
+settings = Settings()
