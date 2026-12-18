@@ -98,6 +98,8 @@ jobs:
             VC_OPENAI_CHAT_MODEL=gpt-5.6-sol
             VC_CORE_UNYON_API_URL=${{ env.core_unyon_url }}
             VC_CORE_UNYON_APP_KEY=voice_coach
+            VC_SMTP_HOST=${{ vars.VC_SMTP_HOST || 'smtp-relay.brevo.com' }}
+            VC_SMTP_PORT=587
             VC_SMTP_USER=${{ vars.VC_SMTP_USER }}
           flags: >-
             --service-account=${{ env.runtime_sa }}

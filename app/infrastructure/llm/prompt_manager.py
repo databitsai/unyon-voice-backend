@@ -57,7 +57,7 @@ class PromptsUnavailable(Exception):
 
 
 _cache: dict[Key, Entry] = {}
-_loaded_at = 0.0
+_loaded_at = float("-inf")  # nunca cargado
 _retry_after = 0.0
 _lock = asyncio.Lock()
 
@@ -68,7 +68,7 @@ def enabled() -> bool:
 
 def invalidate() -> None:
     global _loaded_at, _retry_after
-    _loaded_at = 0.0
+    _loaded_at = float("-inf")
     _retry_after = 0.0
 
 

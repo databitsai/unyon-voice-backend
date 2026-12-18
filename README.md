@@ -59,13 +59,13 @@ gh auth login
 **Paso 4. Llave de CORE-UNYON** (la crea, la registra en CORE-UNYON y la guarda para el backend):
 
 ```powershell
-.\scripts\registrar_llave_core.ps1 -VoiceProjectId rag-ibm-gcp
+.\scripts\registrar_llave_core.ps1 -VoiceProjectId voice-coaches-518122
 ```
 
 **Paso 5. Google Cloud + GitHub.** Te va pidiendo cada llave (no se ve al pegarla):
 
 ```powershell
-.\scripts\setup_gcp.ps1 -ProjectId rag-ibm-gcp
+.\scripts\setup_gcp.ps1 -ProjectId voice-coaches-518122
 ```
 
 | Te pide | De dónde sale |
