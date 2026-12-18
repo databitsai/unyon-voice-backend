@@ -11,7 +11,7 @@
   Uso (PowerShell, dentro de la carpeta del repo):
     gcloud auth login
     gh auth login
-    .\scripts\setup_gcp.ps1 -ProjectId rag-ibm-gcp
+    .\scripts\setup_gcp.ps1 -ProjectId voice-coaches-518122
 
   Se puede correr otra vez: lo que ya existe lo deja igual (y si escribes una llave nueva,
   agrega una versión nueva del secreto; Enter vacío = no cambiarla).

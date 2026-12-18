@@ -10,7 +10,7 @@
 
   Uso:
     gcloud auth login
-    .\scripts\registrar_llave_core.ps1 -VoiceProjectId rag-ibm-gcp
+    .\scripts\registrar_llave_core.ps1 -VoiceProjectId voice-coaches-518122
 #>
 param(
     [Parameter(Mandatory = $true)][string]$VoiceProjectId,
