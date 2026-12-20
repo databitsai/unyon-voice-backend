@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app.application.sessions.session_manager import session_manager
 from app.config.settings import settings
-from app.infrastructure.database.postgres import db
+from app.infrastructure.database.supabase_db import db
 from app.infrastructure.llm import prompt_manager
 
 router = APIRouter(tags=["health"])

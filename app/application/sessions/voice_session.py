@@ -785,7 +785,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
     async def _run_tool_call(self, call_id: Optional[str], name: Optional[str], arguments_str: str):
         """Ejecuta una herramienta del coach y le devuelve el resultado al modelo."""
         from app.application.sessions.althea_tools import execute_tool
-        from app.infrastructure.database.postgres import db
+        from app.infrastructure.database.supabase_db import db
 
         print(f"[Session {self.id}] 🔧 Function call: {name}")
         try:
@@ -851,7 +851,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             return
         
         try:
-            from app.infrastructure.database.postgres import db
+            from app.infrastructure.database.supabase_db import db
             await db.add_message(
                 conversation_id=self.conversation_id,
                 role=role,

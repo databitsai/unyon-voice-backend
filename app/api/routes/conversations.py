@@ -5,7 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.infrastructure.database.postgres import db
+from app.infrastructure.database.supabase_db import db
 
 router = APIRouter(tags=["historial"])
 

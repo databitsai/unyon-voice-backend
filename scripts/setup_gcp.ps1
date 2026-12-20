@@ -69,7 +69,7 @@ Write-Host "  listo"
 
 Step "Llaves en Secret Manager (pega cada una y Enter; no se ve en pantalla)"
 $secrets = [ordered]@{
-    "VC_DATABASE_URL"                = "Conexión a la base de los usuarios (postgresql://...:6543/postgres?sslmode=require)"
+    "VC_SUPABASE_KEY"                = "Llave service_role (o secret key) del Supabase de los usuarios"
     "VC_OPENAI_API_KEY"              = "Llave de OpenAI (sk-...)"
     "VC_REDIS_URL_NORMAS_POLICIALES" = "Redis de Central (redis://default:...@...)"
     "VC_CORE_UNYON_API_KEY"          = "Llave de CORE-UNYON (la deja scripts\registrar_llave_core.ps1; Enter si ya la corriste)"

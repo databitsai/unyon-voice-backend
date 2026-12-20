@@ -20,9 +20,10 @@ class Settings(BaseSettings):
     # Orígenes permitidos (CSV). "*" = cualquiera (solo para desarrollo).
     VC_CORS_ORIGINS: str = "*"
 
-    # Base de datos (Supabase, pooler 6543). Una sola BD: la de los usuarios.
-    # Secret Manager: VC_DATABASE_URL
-    VC_DATABASE_URL: str = ""
+    # Base única (el Supabase de los usuarios), por URL + llave de servicio como SIGMA.
+    # Secret Manager: VC_SUPABASE_KEY (service_role / secret key). Sin contraseña de Postgres.
+    VC_SUPABASE_URL: str = ""
+    VC_SUPABASE_KEY: str = ""
 
     # OpenAI. Secret Manager: VC_OPENAI_API_KEY
     VC_OPENAI_API_KEY: str = ""
