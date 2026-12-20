@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import WebSocket
 
 from app.application.sessions.voice_session import VoiceSession
-from app.infrastructure.database.postgres import db
+from app.infrastructure.database.supabase_db import db
 
 
 async def prepare_user_session(

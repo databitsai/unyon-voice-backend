@@ -23,7 +23,7 @@ app/config          settings (variables VC_*)
 app/core            coaches (comportamiento de cada uno)
 app/api/routes      health, historial, coaches, rag, WebSockets
 app/application     armado del coach + sesiones de voz y chat + herramientas de Althea
-app/infrastructure  BD (asyncpg), RAG (Redis), prompts (CORE-UNYON), correo
+app/infrastructure  BD (Supabase por URL + llave), RAG (Redis), prompts (CORE-UNYON), correo
 ```
 
 ## Correr local
@@ -70,7 +70,7 @@ gh auth login
 
 | Te pide | De dónde sale |
 |---|---|
-| `VC_DATABASE_URL` | Supabase de los usuarios → *Connect* → *Transaction pooler* → copia la URI y cambia `[YOUR-PASSWORD]` por la contraseña de la BD |
+| `VC_SUPABASE_KEY` | Supabase de los usuarios → *Project Settings* → *API Keys* → llave **service_role** (o una *secret key* `sb_secret_...`) |
 | `VC_OPENAI_API_KEY` | La llave de OpenAI que usa hoy el coach |
 | `VC_REDIS_URL_NORMAS_POLICIALES` | El Redis de Central que usa hoy el coach |
 | `VC_CORE_UNYON_API_KEY` | Solo Enter (ya la guardó el paso 4) |
@@ -83,7 +83,7 @@ Al terminar, el paso *Smoke test* muestra la URL del servicio.
 
 | Dónde | Nombre | Qué es |
 |---|---|---|
-| Secret Manager | `VC_DATABASE_URL`, `VC_OPENAI_API_KEY`, `VC_REDIS_URL_NORMAS_POLICIALES`, `VC_CORE_UNYON_API_KEY`, `VC_SMTP_PASSWORD` | Llaves del backend |
+| Secret Manager | `VC_SUPABASE_KEY`, `VC_OPENAI_API_KEY`, `VC_REDIS_URL_NORMAS_POLICIALES`, `VC_CORE_UNYON_API_KEY`, `VC_SMTP_PASSWORD` | Llaves del backend |
 | GitHub secret | `GCP_SA_KEY_PROD` | Llave de la cuenta `voice-github-deployer` |
 | GitHub variable | `GCP_PROJECT_PROD`, `VC_SMTP_USER` | Proyecto de GCP y correo remitente |
 

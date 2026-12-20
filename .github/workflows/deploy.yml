@@ -84,7 +84,7 @@ jobs:
           image: ${{ env.REGION }}-docker.pkg.dev/${{ env.project_id }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
           # Llaves desde Secret Manager (mismo nombre del secreto que de la variable)
           secrets: |
-            VC_DATABASE_URL=VC_DATABASE_URL:latest
+            VC_SUPABASE_KEY=VC_SUPABASE_KEY:latest
             VC_OPENAI_API_KEY=VC_OPENAI_API_KEY:latest
             VC_REDIS_URL_NORMAS_POLICIALES=VC_REDIS_URL_NORMAS_POLICIALES:latest
             VC_CORE_UNYON_API_KEY=VC_CORE_UNYON_API_KEY:latest
@@ -92,6 +92,7 @@ jobs:
           env_vars: |
             APP_ENV=${{ env.app_env }}
             APP_VERSION=${{ github.sha }}
+            VC_SUPABASE_URL=https://ayjfnyhtnrajacuwmrza.supabase.co
             VC_CORS_ORIGINS=*
             VC_OPENAI_REALTIME_MODEL=gpt-realtime-2
             VC_OPENAI_TRANSCRIPTION_MODEL=gpt-4o-transcribe

@@ -4,7 +4,7 @@ Estructura por capas como SIGMA:
   app/config          settings (variables VC_*)
   app/api/routes      endpoints HTTP y WebSocket
   app/application     sesiones de voz y chat (lógica de la conversación)
-  app/infrastructure  BD (asyncpg), RAG (Redis), prompts (CORE-UNYON)
+  app/infrastructure  BD (Supabase por URL + llave), RAG (Redis), prompts (CORE-UNYON)
 """
 
 from contextlib import asynccontextmanager
@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import conversations, health, prompts_admin, rag, realtime
 from app.application.sessions.session_manager import session_manager
 from app.config.settings import settings
-from app.infrastructure.database.postgres import db
+from app.infrastructure.database.supabase_db import db
 from app.infrastructure.rag.redis_search import close_redis_clients
 
 

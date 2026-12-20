@@ -198,7 +198,7 @@ class ChatSession:
 
     async def _run_tool(self, name: str, arguments_str: str) -> Dict[str, Any]:
         """Ejecuta una herramienta del coach (mismos eventos al front que en voz)."""
-        from app.infrastructure.database.postgres import db
+        from app.infrastructure.database.supabase_db import db
 
         try:
             arguments = json.loads(arguments_str) if arguments_str else {}
@@ -235,7 +235,7 @@ class ChatSession:
         if not self.conversation_id or not content.strip():
             return
         try:
-            from app.infrastructure.database.postgres import db
+            from app.infrastructure.database.supabase_db import db
             await db.add_message(
                 conversation_id=self.conversation_id,
                 role=role,
