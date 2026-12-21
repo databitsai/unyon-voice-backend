@@ -2,9 +2,10 @@
 
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from app.api.security import get_session_user_id
 from app.infrastructure.database.supabase_db import db
 
 router = APIRouter(tags=["historial"])
@@ -44,11 +45,14 @@ async def get_user_conversations(
     limit: int = Query(default=20, le=100),
     offset: int = Query(default=0, ge=0),
     system_key: Optional[str] = Query(default=None),
+    session_user_id: str = Depends(get_session_user_id),
 ):
     """
-    Conversaciones de un usuario (si viene system_key, solo las de ese coach).
+    Conversaciones del usuario de la sesión (si viene system_key, solo las de ese coach).
     Devuelve las más recientes primero con preview del último mensaje.
     """
+    if user_id != session_user_id:
+        raise HTTPException(status_code=403, detail="Solo puedes ver tus conversaciones")
     conversations = await db.get_user_conversations(user_id, limit, offset, system_key)
     
     # Las fechas ya vienen como strings de Supabase
@@ -80,7 +84,8 @@ async def get_user_conversations(
 async def get_conversation_detail(
     conversation_id: int,
     limit: int = Query(default=50, le=200),
-    offset: int = Query(default=0, ge=0)
+    offset: int = Query(default=0, ge=0),
+    session_user_id: str = Depends(get_session_user_id),
 ):
     """
     Obtiene el detalle de una conversación con sus mensajes.
@@ -88,7 +93,8 @@ async def get_conversation_detail(
     """
     conv = await db.get_conversation_by_id(conversation_id)
     
-    if not conv:
+    # Mismo 404 si no existe o es de otra persona: no revela qué números existen.
+    if not conv or str(conv.get("user_id")) != session_user_id:
         raise HTTPException(status_code=404, detail="Conversación no encontrada")
     
     messages = await db.get_conversation_messages(conversation_id, limit, offset)

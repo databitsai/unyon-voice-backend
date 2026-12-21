@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, WebSocket
 
 from app.infrastructure.database.supabase_db import db
 
@@ -58,15 +58,45 @@ async def _global_role(user_id: str) -> str:
         return ""
 
 
+async def verify_token(token: str):
+    """Usuario de Supabase dueño del token, o None si es inválido o venció."""
+    if not token or not db.client:
+        return None
+    try:
+        res = await db.client.auth.get_user(token)
+        return res.user if res else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def get_session_user_id(authorization: Optional[str] = Header(default=None)) -> str:
+    """Solo la identidad (sin consultar roles), para rutas donde cada quien ve lo suyo."""
+    token = _bearer(authorization)
+    if not db.client:
+        raise HTTPException(status_code=503, detail="Base de datos no disponible")
+    user = await verify_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sesión inválida o vencida")
+    return str(user.id)
+
+
+# Los navegadores no pueden mandar Authorization en un WebSocket. El token viaja como
+# subprotocolo: new WebSocket(url, ["unyon-auth", <token>]), así no queda en la URL ni en los logs.
+WS_AUTH_PROTOCOL = "unyon-auth"
+
+
+def websocket_token(websocket: WebSocket) -> str:
+    offered = list(websocket.scope.get("subprotocols") or [])
+    if len(offered) == 2 and offered[0] == WS_AUTH_PROTOCOL:
+        return offered[1]
+    return ""
+
+
 async def get_current_user(authorization: Optional[str] = Header(default=None)) -> CurrentUser:
     token = _bearer(authorization)
     if not db.client:
         raise HTTPException(status_code=503, detail="Base de datos no disponible")
-    try:
-        res = await db.client.auth.get_user(token)
-        user = res.user if res else None
-    except Exception:  # noqa: BLE001
-        user = None
+    user = await verify_token(token)
     if not user or not user.email:
         raise HTTPException(status_code=401, detail="Sesión inválida o vencida")
     meta = user.user_metadata or {}

@@ -1,8 +1,9 @@
 """Consulta directa al RAG de un coach (diagnóstico)."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from app.api.security import CurrentUser, require_admin
 from app.config.settings import settings
 from app.core.coaches import get_coach
 from app.infrastructure.rag.redis_search import search_documents
@@ -17,7 +18,7 @@ class RagQueryRequest(BaseModel):
 
 
 @router.post("/rag/query")
-async def rag_query(req: RagQueryRequest):
+async def rag_query(req: RagQueryRequest, _: CurrentUser = Depends(require_admin)):
     """Consulta directa al índice RAG del coach indicado, sin pasar por el agente de voz."""
     spec = get_coach(req.system_key)
     if spec is None:

@@ -1,7 +1,8 @@
 """Salud del servicio y sesiones activas."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.api.security import CurrentUser, require_admin
 from app.application.sessions.session_manager import session_manager
 from app.config.settings import settings
 from app.infrastructure.database.supabase_db import db
@@ -29,6 +30,6 @@ async def health_check():
 
 
 @router.get("/sessions")
-async def list_sessions():
+async def list_sessions(_: CurrentUser = Depends(require_admin)):
     """Lista las sesiones de voz activas."""
     return {"sessions": session_manager.get_sessions_info()}

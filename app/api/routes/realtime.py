@@ -2,7 +2,9 @@
 
 Query params:
   system_key  coach a usar (normas_policiales = Central, soft_skills = Althea).
-  user_id     UUID de auth.users; asocia la sesión al usuario y guarda historial.
+
+Sesión obligatoria: el token de Supabase va como subprotocolo ["unyon-auth", <token>].
+El usuario sale del token verificado; un user_id en la URL se ignora.
 """
 
 import uuid
@@ -10,6 +12,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
+from app.api.security import WS_AUTH_PROTOCOL, verify_token, websocket_token
 from app.application.coach_config import (
     CoachDisabled,
     CoachNotFound,
@@ -25,6 +28,17 @@ router = APIRouter(tags=["realtime"])
 async def _reject(websocket: WebSocket, code: str, message: str) -> None:
     await websocket.send_json({"type": "error", "code": code, "message": message})
     await websocket.close(code=1008)
+
+
+async def _accept_user(websocket: WebSocket) -> Optional[str]:
+    """Acepta el WebSocket y devuelve el id del usuario del token; sin sesión válida lo cierra."""
+    token = websocket_token(websocket)
+    await websocket.accept(subprotocol=WS_AUTH_PROTOCOL if token else None)
+    user = await verify_token(token)
+    if not user:
+        await _reject(websocket, "session_required", "Tu sesión venció. Vuelve a iniciar sesión.")
+        return None
+    return str(user.id)
 
 
 async def _coach_or_reject(websocket: WebSocket, system_key: Optional[str], channel: str):
@@ -51,10 +65,11 @@ async def _coach_or_reject(websocket: WebSocket, system_key: Optional[str], chan
 async def websocket_endpoint(
     websocket: WebSocket,
     system_key: Optional[str] = Query(default=None),
-    user_id: Optional[str] = Query(default=None),
 ):
     """WebSocket de voz (audio PCM16 24 kHz en base64, ida y vuelta)."""
-    await websocket.accept()
+    user_id = await _accept_user(websocket)
+    if user_id is None:
+        return
     coach_config = await _coach_or_reject(websocket, system_key, "voz")
     if coach_config is None:
         return
@@ -90,7 +105,6 @@ async def websocket_endpoint(
 async def chat_websocket_endpoint(
     websocket: WebSocket,
     system_key: Optional[str] = Query(default=None),
-    user_id: Optional[str] = Query(default=None),
 ):
     """
     WebSocket de chat de texto (sin voz).
@@ -106,7 +120,9 @@ async def chat_websocket_endpoint(
       {"type": "session.state_change", ...} / {"type": "function.executed", ...}   (Althea)
       {"type": "error", "error": "..."}
     """
-    await websocket.accept()
+    user_id = await _accept_user(websocket)
+    if user_id is None:
+        return
     coach_config = await _coach_or_reject(websocket, system_key, "chat")
     if coach_config is None:
         return
