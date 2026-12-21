@@ -1,3 +1,4 @@
+import copy
 import json
 import asyncio
 import base64
@@ -21,6 +22,34 @@ def get_openai_realtime_url():
     if not model:
         raise ValueError("VC_OPENAI_REALTIME_MODEL no configurada")
     return f"wss://api.openai.com/v1/realtime?model={model}"
+
+
+# Herramienta sin efecto: le da al modelo una forma de callarse cuando lo que oyó no era para él
+# (patrón recomendado por OpenAI para TV, ruido y pláticas ajenas).
+WAIT_TOOL_NAME = "wait_for_user"
+WAIT_TOOL = {
+    "type": "function",
+    "name": WAIT_TOOL_NAME,
+    "description": (
+        "Call this when the latest audio does not need a spoken response, such as silence, background noise, "
+        "hold music, TV audio, side conversation, or speech not addressed to the assistant. "
+        "This tool helps end the turn without a spoken reply."
+    ),
+    "parameters": {"type": "object", "properties": {}, "required": []},
+}
+WAIT_INSTRUCTIONS = """
+
+## Silencio y ruido de fondo
+Si el último audio es silencio, ruido, música, televisión, una plática ajena o alguien que no te habla a ti, llama a `wait_for_user` y no digas nada, ni antes ni después.
+No digas "aquí estoy", "guardo silencio" ni "avísame cuando estés listo".
+Úsala solo cuando no te están hablando a ti. Si el usuario sí te habla pero no le entendiste, pídele que lo repita."""
+
+
+def _transcription_config(model: str) -> Dict[str, Any]:
+    # Los modelos nuevos usan `languages` (lista); los anteriores, `language`.
+    if model in ("gpt-transcribe", "gpt-live-transcribe"):
+        return {"model": model, "languages": ["es"]}
+    return {"model": model, "language": "es"}
 
 
 class SessionState(Enum):
@@ -85,6 +114,15 @@ class VoiceSession:
         self.is_first_audio_chunk = True
         self.last_audio_chunk_data = None  # Buffer para aplicar fade-out
 
+        # Lo último que se oyó, sin mostrar ni guardar hasta saber si era para el coach
+        self._pending_user: Optional[Dict[str, Any]] = None
+        self._save_tasks: set[asyncio.Task] = set()
+        self._save_lock = asyncio.Lock()
+
+        # Si OpenAI rechaza la configuración, se reintenta una vez con la básica
+        self._config_accepted = False
+        self._config_retried = False
+
         # Buffers para guardar transcripciones completas
         self.current_user_transcript: Optional[str] = None
         self.current_assistant_transcript: Optional[str] = None
@@ -121,6 +159,8 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
         else:
             full_instructions = base_instructions
 
+        full_instructions += WAIT_INSTRUCTIONS
+
         # Guardar instrucciones base para poder actualizar dinámicamente con RAG
         self.base_instructions = full_instructions
 
@@ -131,10 +171,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             "audio": {
                 "input": {
                     "format": {"type": "audio/pcm", "rate": 24000},
-                    "transcription": {
-                        "model": settings.VC_OPENAI_TRANSCRIPTION_MODEL,
-                        "language": "es"
-                    },
+                    "transcription": _transcription_config(settings.VC_OPENAI_TRANSCRIPTION_MODEL),
                     "turn_detection": {
                         "type": "server_vad",
                         "threshold": self.coach_config.get('vad_threshold', 0.9),
@@ -150,10 +187,13 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             },
             "max_output_tokens": self.coach_config.get('max_output_tokens', 4096)
         }
-        tools = self.coach_config.get('tools') or []
-        if tools:
-            self.session_config["tools"] = tools
-            self.session_config["tool_choice"] = "auto"
+        if settings.VC_OPENAI_NOISE_REDUCTION:
+            self.session_config["audio"]["input"]["noise_reduction"] = {"type": settings.VC_OPENAI_NOISE_REDUCTION}
+        if settings.VC_OPENAI_REALTIME_EFFORT:
+            self.session_config["reasoning"] = {"effort": settings.VC_OPENAI_REALTIME_EFFORT}
+        self._coach_tools = list(self.coach_config.get('tools') or [])
+        self.session_config["tools"] = [*self._coach_tools, WAIT_TOOL]
+        self.session_config["tool_choice"] = "auto"
 
     @staticmethod
     def _normalize_transcript(text: str) -> str:
@@ -202,7 +242,11 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             return False
         
         cleaned = transcript.strip()
-        
+
+        # Respuestas cortas reales
+        if cls._normalize_transcript(cleaned) in {"si", "no", "ok", "ya", "va"}:
+            return True
+
         # Rechazar si es muy corto (menos de 3 caracteres)
         if len(cleaned) < 3:
             return False
@@ -350,6 +394,36 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             "session": self.session_config
         })
     
+    def _basic_session_config(self) -> Dict[str, Any]:
+        """Configuración sin los ajustes opcionales, por si OpenAI rechaza alguno."""
+        config = copy.deepcopy(self.session_config)
+        config.pop("reasoning", None)
+        config["audio"]["input"].pop("noise_reduction", None)
+        config["audio"]["input"]["transcription"] = _transcription_config("gpt-4o-transcribe")
+        return config
+
+    async def _release_user_transcript(self) -> None:
+        """Muestra y guarda lo que dijo el usuario, ya que se sabe que era para el coach."""
+        pending, self._pending_user = self._pending_user, None
+        if pending:
+            self._save_in_background("user", pending["transcript"])
+            await self.send_to_client({"type": "user.transcript", **pending})
+
+    async def _discard_user_transcript(self, item_id: Optional[str]) -> None:
+        """Quita el turno de la pantalla (un texto vacío lo descarta en el front) y no lo guarda."""
+        self._pending_user = None
+        await self.send_to_client({"type": "user.transcript", "transcript": "", "item_id": item_id})
+
+    def _save_in_background(self, role: str, content: str) -> None:
+        """Guarda sin frenar la conversación; el candado conserva el orden de los mensajes."""
+        async def save():
+            async with self._save_lock:
+                await self.save_message_to_db(role, content)
+
+        task = asyncio.create_task(save())
+        self._save_tasks.add(task)
+        task.add_done_callback(self._save_tasks.discard)
+
     async def handle_client_message(self, message: Dict[str, Any]):
         """Maneja mensajes del cliente"""
         msg_type = message.get("type")
@@ -439,6 +513,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 })
                 
             elif event_type == "session.updated":
+                self._config_accepted = True
                 self.state = SessionState.READY
                 self.refresh_idle_timeout()
                 await self.send_to_client({
@@ -506,12 +581,14 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                     self.pending_response_task = None
 
                 transcript = event.get('transcript', '')
-                print(f"[Session {self.id}] transcription.completed: {transcript!r}")
+                item_id = event.get("item_id")
+                await self._release_user_transcript()  # el turno anterior, si seguía pendiente
+                print(f"[Session {self.id}] transcription.completed: {len(transcript)} caracteres")
 
                 # Bloquear frases alucinadas típicas de subtítulos y cancelar respuesta asociada
                 if self.is_blocked_transcript(transcript):
                     print(f"[Session {self.id}] Transcripción bloqueada por patrón no deseado: {transcript!r}")
-                    await self.send_to_openai({"type": "response.cancel"})
+                    await self._discard_user_transcript(item_id)
                     self.state = SessionState.READY
                     self.refresh_idle_timeout()
                     await self.send_to_client({
@@ -523,27 +600,25 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 
                 # Validar que la transcripción sea real (no ruido/alucinación)
                 if not self.is_valid_transcript(transcript):
+                    # Era ruido: no se contesta.
                     print(f"[Session {self.id}] Transcript rechazado como ruido: {transcript!r}")
-                    if self.is_connected_to_openai() and not self.is_model_responding:
-                        await self.send_to_openai({"type": "response.create"})
+                    await self._discard_user_transcript(item_id)
                     return
 
                 self.refresh_idle_timeout()
                 
                 self.current_user_transcript = transcript
                 
-                # Guardar mensaje del usuario en BD
-                await self.save_message_to_db('user', transcript)
-                
+                # Se muestra y se guarda en cuanto el modelo empieza a contestar; si decide que
+                # no le hablaban (wait_for_user), se descarta.
+                self._pending_user = {"transcript": transcript, "item_id": item_id}
+
                 # 🔍 Buscar contexto relevante en Redis (RAG)
                 await self.inject_rag_context(transcript)
-                
-                await self.send_to_client({
-                    "type": "user.transcript",
-                    "transcript": transcript,
-                    "item_id": event.get("item_id")
-                })
-                
+
+            elif event_type == "conversation.item.input_audio_transcription.delta":
+                pass  # Solo se usa la transcripción completa
+
             elif event_type == "conversation.item.input_audio_transcription.failed":
                 print(f"[Session {self.id}] Error transcripción: {event.get('error')}")
                 await self.send_to_client({
@@ -574,7 +649,6 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             elif event_type == "response.output_audio.delta":
                 # Chunk de audio del modelo - solo enviar si no hay interrupción
                 if self.is_user_speaking:
-                    print(f"[Session {self.id}] 🔇 Audio delta DESCARTADO (is_user_speaking=True, is_greeting={self.is_greeting})")
                     return
                 if not self.is_user_speaking:
                     audio_delta = event.get("delta")
@@ -625,6 +699,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 
             elif event_type == "response.output_audio_transcript.delta":
                 # Transcripción parcial de la respuesta del modelo
+                await self._release_user_transcript()
                 await self.send_to_client({
                     "type": "assistant.transcript.delta",
                     "delta": event.get("delta"),
@@ -636,7 +711,8 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 self.current_assistant_transcript = transcript
                 
                 # Guardar mensaje del asistente en BD
-                await self.save_message_to_db('assistant', transcript)
+                await self._release_user_transcript()
+                self._save_in_background('assistant', transcript)
                 
                 await self.send_to_client({
                     "type": "assistant.transcript.done",
@@ -650,6 +726,8 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 print(f"[Session {self.id}] response.done status={status}, is_greeting={self.is_greeting}")
                 self.is_model_responding = False
                 self.current_response_id = None
+                # Respuesta cortada antes de decidir: lo que dijo el usuario no se pierde.
+                await self._release_user_transcript()
                 self.state = SessionState.READY
                 self.refresh_idle_timeout()
                 
@@ -698,6 +776,12 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             # ===== Eventos de Error =====
             elif event_type == "error":
                 print(f"[Session {self.id}] ❌ Error OpenAI: {event.get('error')}")
+                if not self._config_accepted and not self._config_retried:
+                    print(f"[Session {self.id}] Reintentando con la configuración básica")
+                    self._config_retried = True
+                    self.session_config = self._basic_session_config()
+                    await self.configure_session()
+                    return
                 await self.send_to_client({
                     "type": "error",
                     "error": event.get("error")
@@ -788,6 +872,17 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
         from app.infrastructure.database.supabase_db import db
 
         print(f"[Session {self.id}] 🔧 Function call: {name}")
+        if name == WAIT_TOOL_NAME:
+            pending = self._pending_user
+            if pending:
+                await self._discard_user_transcript(pending["item_id"])
+            # Sin response.create: el coach se queda callado y sigue escuchando.
+            await self.send_to_openai({
+                "type": "conversation.item.create",
+                "item": {"type": "function_call_output", "call_id": call_id, "output": "{}"},
+            })
+            return
+        await self._release_user_transcript()
         try:
             arguments = json.loads(arguments_str) if arguments_str else {}
         except json.JSONDecodeError as e:
@@ -906,7 +1001,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
                 })
             else:
                 # Sin RAG: resetear instrucciones solo si hubo inyección previa
-                print(f"[Session {self.id}] Sin contexto RAG para: {user_query[:60]}")
+                print(f"[Session {self.id}] Sin contexto RAG")
                 if self._rag_injected and self.is_connected_to_openai():
                     await self.send_to_openai({
                         "type": "session.update",
@@ -988,9 +1083,10 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             })
             
             # Solicitar que genere respuesta de audio
-            await self.send_to_openai({
-                "type": "response.create"
-            })
+            greeting: Dict[str, Any] = {"type": "response.create"}
+            if not self._coach_tools:
+                greeting["response"] = {"tool_choice": "none"}  # el saludo siempre se dice
+            await self.send_to_openai(greeting)
             return True
             
         except Exception as e:
@@ -1010,6 +1106,11 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
         
         # Cancelar listener task
         await self.close_openai_connection(reason="session_close")
+
+        # Terminar de guardar lo pendiente
+        await self._release_user_transcript()
+        if self._save_tasks:
+            await asyncio.wait(set(self._save_tasks), timeout=5)
         
         # Notificar al cliente
         await self.send_to_client({

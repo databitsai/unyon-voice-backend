@@ -27,8 +27,12 @@ class Settings(BaseSettings):
 
     # OpenAI. Secret Manager: VC_OPENAI_API_KEY
     VC_OPENAI_API_KEY: str = ""
-    VC_OPENAI_REALTIME_MODEL: str = "gpt-realtime-2"
-    VC_OPENAI_TRANSCRIPTION_MODEL: str = "gpt-4o-transcribe"
+    VC_OPENAI_REALTIME_MODEL: str = "gpt-realtime-2.1"
+    # minimal | low | medium | high. "low" es lo recomendado por OpenAI para voz; más alto = más lento.
+    VC_OPENAI_REALTIME_EFFORT: str = "low"
+    # far_field (laptop o celular en la mesa) | near_field (audífonos) | "" (apagado)
+    VC_OPENAI_NOISE_REDUCTION: str = "far_field"
+    VC_OPENAI_TRANSCRIPTION_MODEL: str = "gpt-transcribe"
     VC_OPENAI_CHAT_MODEL: str = "gpt-5.6-sol"
     VC_OPENAI_IDLE_TIMEOUT_SECONDS: int = 600
 
