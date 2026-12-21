@@ -1,7 +1,8 @@
 """Coaches disponibles y recarga de prompts de CORE-UNYON."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.api.security import CurrentUser, require_admin
 from app.core.coaches import COACHES
 from app.infrastructure.llm import prompt_manager
 
@@ -20,7 +21,7 @@ async def list_coaches():
 
 
 @router.post("/prompts/reload")
-async def reload_core_prompts():
+async def reload_core_prompts(_: CurrentUser = Depends(require_admin)):
     """Vacía la caché de prompts de CORE-UNYON (se recargan en la siguiente sesión)."""
     prompt_manager.invalidate()
     return {"message": "Caché de prompts de CORE-UNYON vaciada", "core_unyon_enabled": prompt_manager.enabled()}
