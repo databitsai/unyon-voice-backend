@@ -4,6 +4,7 @@ Búsqueda semántica en Redis usando embeddings de OpenAI
 """
 
 import asyncio
+import time
 from typing import List, Dict, Any, Optional
 import numpy as np
 
@@ -67,6 +68,21 @@ async def close_redis_clients():
         del _redis_clients[url]
 
 
+# Cuántos chunks tiene cada Redis, revisado cada tanto: { redis_url -> (cuándo, cuántos) }
+_index_sizes: Dict[str, tuple[float, int]] = {}
+INDEX_SIZE_TTL_SECONDS = 30
+
+
+async def index_is_empty(url: str) -> bool:
+    """True si el coach no tiene Knowledge: así no se gasta medio segundo en buscar en vano."""
+    checked = _index_sizes.get(url)
+    if checked is None or time.monotonic() - checked[0] > INDEX_SIZE_TTL_SECONDS:
+        info = await (await get_redis_client(url)).ft(INDEX_NAME).info()
+        checked = (time.monotonic(), int(info["num_docs"]))
+        _index_sizes[url] = checked
+    return checked[1] == 0
+
+
 async def generate_embedding(text: str) -> List[float]:
     """Genera embedding para un texto usando OpenAI"""
     client = _get_openai_client()
@@ -101,12 +117,15 @@ async def search_documents(
         Lista de documentos relevantes con content, source_file, y score
     """
     try:
+        url = redis_url or get_redis_url(system_key)
+        if await index_is_empty(url):
+            return []
+
         # Generar embedding para la query
         query_embedding = await generate_embedding(query)
         query_vector = float_list_to_bytes(query_embedding)
         
         # Resolver URL y conectar a Redis
-        url = redis_url or get_redis_url(system_key)
         r = await get_redis_client(url)
         index_name = INDEX_NAME
         
@@ -142,7 +161,7 @@ async def search_documents(
                     "score": round(similarity, 3)
                 })
         
-        print(f"[Redis] Búsqueda en '{index_name}': '{query[:50]}...' -> {len(documents)} resultados relevantes")
+        print(f"[Redis] Búsqueda en '{index_name}' -> {len(documents)} resultados relevantes")
         return documents
         
     except Exception as e:

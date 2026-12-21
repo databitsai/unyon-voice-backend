@@ -95,8 +95,8 @@ jobs:
             APP_VERSION=${{ github.sha }}
             VC_SUPABASE_URL=https://ayjfnyhtnrajacuwmrza.supabase.co
             VC_CORS_ORIGINS=*
-            VC_OPENAI_REALTIME_MODEL=gpt-realtime-2
-            VC_OPENAI_TRANSCRIPTION_MODEL=gpt-4o-transcribe
+            VC_OPENAI_REALTIME_MODEL=gpt-realtime-2.1
+            VC_OPENAI_TRANSCRIPTION_MODEL=gpt-transcribe
             VC_OPENAI_CHAT_MODEL=gpt-5.6-sol
             VC_CORE_UNYON_API_URL=${{ env.core_unyon_url }}
             VC_CORE_UNYON_APP_KEY=voice_coach
