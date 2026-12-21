@@ -2,8 +2,10 @@ import asyncio
 import io
 
 import fakeredis
+import httpx
 import pytest
 from docx import Document
+from pypdf import PdfReader, PdfWriter
 from fastapi.testclient import TestClient
 
 from app.api import security
@@ -12,6 +14,7 @@ from app.application.knowledge import Conflict, KnowledgeService
 from app.infrastructure.knowledge.chunking import chunk_text
 from app.infrastructure.knowledge.redis_store import KnowledgeStore
 from app.infrastructure.knowledge.text_extraction import extract_text
+from app.infrastructure.knowledge.unyon_ocr import UnyonOcr
 from app.main import app
 
 
@@ -181,3 +184,59 @@ def test_admin_role_rules():
     assert security.CurrentUser("1", "a", is_super_admin=True).is_admin
     assert not security.CurrentUser("1", "a", metadata_role="auditor").is_admin
     assert security.CurrentUser("1", "a", metadata_role="auditor").is_auditor
+
+
+def scanned_pdf(pages):
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def _process_scanned(ocr, pages):
+    svc, _ = make_service()
+    svc.ocr = ocr
+
+    async def flow():
+        data = scanned_pdf(pages)
+        doc = await svc.register_file("ap04.pdf", data, None, "admin@x.com")
+        await svc.process(doc["id"], data=data)
+        return await svc.store.get_document(doc["id"])
+
+    return run(flow())
+
+
+def test_scanned_pdf_is_read_with_ocr_in_batches():
+    sizes = []
+
+    async def handler(request):
+        assert request.headers["X-API-Key"] == "llave" and request.url.params["native_text"] == "0"
+        body = await request.aread()
+        pdf = body[body.index(b"%PDF"):body.rindex(b"%%EOF") + 5]
+        count = len(PdfReader(io.BytesIO(pdf)).pages)
+        sizes.append(count)
+        return httpx.Response(200, json={"paddle": {"pages": [
+            {"page": n, "text": "Cámaras corporales, texto leído por OCR"} for n in range(1, count + 1)]}})
+
+    doc = _process_scanned(UnyonOcr("https://ocr.test/", "llave", httpx.MockTransport(handler)), 7)
+    assert sorted(sizes) == [2, 5]
+    assert doc["status"] == "ready" and doc["error"] is None and doc["characters"] > 200
+
+
+def test_pages_ocr_could_not_read_are_reported():
+    def handler(request):
+        if b"/Count 5" in request.content:
+            return httpx.Response(500)
+        return httpx.Response(200, json={"paddle": {"pages": [{"page": 1, "text": "Única página legible"}]}})
+
+    doc = _process_scanned(UnyonOcr("https://ocr.test", "llave", httpx.MockTransport(handler)), 6)
+    assert doc["status"] == "ready"
+    assert doc["error"].startswith("5 de 6 páginas sin texto") and "1, 2, 3, 4, 5" in doc["error"]
+
+
+def test_scanned_pdf_without_text_is_empty():
+    down = UnyonOcr("https://ocr.test", "llave", httpx.MockTransport(lambda r: httpx.Response(503)))
+    assert _process_scanned(down, 2)["status"] == "empty"
+    assert _process_scanned(None, 2)["status"] == "empty"
