@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from typing import List
 
 from docx import Document as DocxDocument
 from pypdf import PdfReader
@@ -24,11 +25,15 @@ def extension_of(filename: str) -> str:
     return filename[dot:].lower() if dot >= 0 else ""
 
 
+def extract_pdf_pages(data: bytes) -> List[str]:
+    """Texto de cada página; las escaneadas salen vacías o casi vacías."""
+    return [(page.extract_text() or "").strip() for page in PdfReader(io.BytesIO(data)).pages]
+
+
 def extract_text(filename: str, data: bytes) -> str:
     ext = extension_of(filename)
     if ext == ".pdf":
-        reader = PdfReader(io.BytesIO(data))
-        return "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+        return "\n".join(extract_pdf_pages(data)).strip()
     if ext == ".docx":
         document = DocxDocument(io.BytesIO(data))
         blocks = [p.text for p in document.paragraphs if p.text.strip()]

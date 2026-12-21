@@ -89,6 +89,7 @@ jobs:
             VC_REDIS_URL_NORMAS_POLICIALES=VC_REDIS_URL_NORMAS_POLICIALES:latest
             VC_CORE_UNYON_API_KEY=VC_CORE_UNYON_API_KEY:latest
             VC_SMTP_PASSWORD=VC_SMTP_PASSWORD:latest
+            VC_OCR_API_KEY=VC_OCR_API_KEY:latest
           env_vars: |
             APP_ENV=${{ env.app_env }}
             APP_VERSION=${{ github.sha }}
@@ -99,6 +100,7 @@ jobs:
             VC_OPENAI_CHAT_MODEL=gpt-5.6-sol
             VC_CORE_UNYON_API_URL=${{ env.core_unyon_url }}
             VC_CORE_UNYON_APP_KEY=voice_coach
+            VC_OCR_URL=${{ vars.VC_OCR_URL || 'https://dev-ocr-api-snb7sguipa-uc.a.run.app' }}
             VC_SMTP_HOST=${{ vars.VC_SMTP_HOST || 'smtp-relay.brevo.com' }}
             VC_SMTP_PORT=587
             VC_SMTP_USER=${{ vars.VC_SMTP_USER }}

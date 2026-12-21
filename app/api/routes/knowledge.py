@@ -20,6 +20,7 @@ from app.application.knowledge import Conflict, KnowledgeService, NotFound
 from app.config.settings import settings
 from app.core.coaches import get_coach
 from app.infrastructure.knowledge.redis_store import KnowledgeStore
+from app.infrastructure.knowledge.unyon_ocr import UnyonOcr
 from app.infrastructure.knowledge.text_extraction import UnsupportedFileError
 from app.infrastructure.rag import redis_search
 
@@ -42,7 +43,10 @@ def get_service(system_key: str) -> KnowledgeService:
             status_code=503,
             detail=f"Este coach no tiene Redis configurado (VC_REDIS_URL_{system_key.upper()})",
         )
-    return KnowledgeService(KnowledgeStore(url, system_key), _embed)
+    ocr = None
+    if settings.VC_OCR_URL and settings.VC_OCR_API_KEY:
+        ocr = UnyonOcr(settings.VC_OCR_URL, settings.VC_OCR_API_KEY)
+    return KnowledgeService(KnowledgeStore(url, system_key), _embed, ocr)
 
 
 def _http(exc: Exception) -> HTTPException:

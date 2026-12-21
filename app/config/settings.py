@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     VC_REDIS_URL_COACH_COMERCIAL: str = ""
     VC_REDIS_URL_SOFT_SKILLS: str = ""
 
+    # OCR de Unyon para PDFs escaneados del Knowledge. Secret Manager: VC_OCR_API_KEY
+    VC_OCR_URL: str = ""
+    VC_OCR_API_KEY: str = ""
+
     # CORE-UNYON: única fuente de prompts. Secret Manager: VC_CORE_UNYON_API_KEY
     VC_CORE_UNYON_API_URL: str = ""
     VC_CORE_UNYON_API_KEY: str = ""
