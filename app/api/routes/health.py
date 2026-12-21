@@ -20,10 +20,10 @@ async def health_check():
         "db_connected": db.is_connected(),
         "environment": config.get("environment") or settings.APP_ENV,
         "version": config.get("version") or settings.APP_VERSION,
-        "openai_realtime_model": config.get("openai_realtime_model") or settings.VC_OPENAI_REALTIME_MODEL,
-        "openai_transcription_model": config.get("openai_transcription_model")
-        or settings.VC_OPENAI_TRANSCRIPTION_MODEL,
-        "openai_chat_model": config.get("openai_chat_model") or settings.VC_OPENAI_CHAT_MODEL,
+        # Los modelos son los que de verdad usa el servicio (configuración del deploy).
+        "openai_realtime_model": settings.VC_OPENAI_REALTIME_MODEL,
+        "openai_transcription_model": settings.VC_OPENAI_TRANSCRIPTION_MODEL,
+        "openai_chat_model": settings.VC_OPENAI_CHAT_MODEL,
         "core_unyon_prompts": prompt_manager.enabled(),
     }
 

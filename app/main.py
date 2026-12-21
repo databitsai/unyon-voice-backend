@@ -12,10 +12,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import conversations, health, prompts_admin, rag, realtime
+from app.api.routes import conversations, health, knowledge, prompts_admin, rag, realtime
 from app.application.sessions.session_manager import session_manager
 from app.config.settings import settings
 from app.infrastructure.database.supabase_db import db
+from app.infrastructure.knowledge.redis_store import close_knowledge_clients
 from app.infrastructure.rag.redis_search import close_redis_clients
 
 
@@ -31,6 +32,7 @@ async def lifespan(_: FastAPI):
     await session_manager.close_all_sessions()
     await db.close()
     await close_redis_clients()
+    await close_knowledge_clients()
     print("[Server] Todas las sesiones y conexiones cerradas")
 
 
@@ -45,5 +47,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (health, conversations, rag, prompts_admin, realtime):
+for module in (health, conversations, rag, prompts_admin, knowledge, realtime):
     app.include_router(module.router)
