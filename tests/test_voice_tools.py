@@ -180,3 +180,19 @@ def test_empty_knowledge_skips_the_search(monkeypatch):
     monkeypatch.setattr(redis_search, "generate_embedding", embedding)
     monkeypatch.setattr(redis_search, "_index_sizes", {})
     assert asyncio.run(redis_search.get_rag_context("¿qué dice la ley?", redis_url="redis://x")) is None
+
+
+def test_rag_context_passes_full_chunks_and_lower_threshold(monkeypatch):
+    from app.infrastructure.rag import redis_search
+    """Los artículos largos no se cortan a la mitad y el umbral viene del coach."""
+    seen = {}
+
+    async def fake_search(query, top_k, min_score, system_key=None, redis_url=None):
+        seen["min_score"] = min_score
+        return [{"content": "A" * 950 + " escombros", "source_file": "Reglamento.pdf", "score": 0.29}]
+
+    monkeypatch.setattr(redis_search, "search_documents", fake_search)
+    ctx = asyncio.run(redis_search.get_rag_context("veo que tiran escombros", min_score=0.25))
+    assert seen["min_score"] == 0.25
+    assert "escombros" in ctx
+    assert "cita la ley y el artículo" in ctx

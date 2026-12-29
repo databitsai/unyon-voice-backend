@@ -161,7 +161,8 @@ async def search_documents(
                     "score": round(similarity, 3)
                 })
         
-        print(f"[Redis] Búsqueda en '{index_name}' -> {len(documents)} resultados relevantes")
+        best = max((1 - float(getattr(d, "vector_score", 1.0)) for d in results.docs), default=0.0)
+        print(f"[Redis] Búsqueda en '{index_name}' -> {len(documents)} relevantes (min {min_score}, mejor {best:.3f})")
         return documents
         
     except Exception as e:
@@ -169,7 +170,20 @@ async def search_documents(
         return []
 
 
-def format_context_for_llm(documents: List[Dict[str, Any]], max_chars: int = 3000) -> str:
+# Cada fragmento mide hasta ~1000 caracteres (chunking.CHUNK_SIZE): se pasa completo.
+CHUNK_CHARS = 1200
+CONTEXT_CHARS = 6000
+
+RAG_GUIDANCE = (
+    "[Cómo usar estos fragmentos: el usuario describe la situación con sus palabras, "
+    "no con las de la ley. Si algún fragmento aplica aunque use otros términos "
+    "(por ejemplo 'tirar escombros' = 'arrojar escombros en la vía pública'), úsalo y "
+    "cita la ley y el artículo. Di que la documentación no lo especifica solo si "
+    "ninguno de los fragmentos se relaciona con la situación.]"
+)
+
+
+def format_context_for_llm(documents: List[Dict[str, Any]], max_chars: int = CONTEXT_CHARS) -> str:
     """
     Formatea los documentos encontrados como contexto para el LLM
     
@@ -192,8 +206,8 @@ def format_context_for_llm(documents: List[Dict[str, Any]], max_chars: int = 300
         score = doc["score"]
         
         # Limitar cada chunk
-        if len(content) > 500:
-            content = content[:500] + "..."
+        if len(content) > CHUNK_CHARS:
+            content = content[:CHUNK_CHARS] + "..."
         
         part = f"[Fuente: {source} (relevancia: {score})]:\n{content}"
         
@@ -214,7 +228,8 @@ async def get_rag_context(
     query: str,
     top_k: int = 3,
     system_key: Optional[str] = None,
-    redis_url: Optional[str] = None
+    redis_url: Optional[str] = None,
+    min_score: float = 0.25,
 ) -> Optional[str]:
     """
     Función de alto nivel para obtener contexto RAG
@@ -231,7 +246,7 @@ async def get_rag_context(
     documents = await search_documents(
         query,
         top_k=top_k,
-        min_score=0.35,
+        min_score=min_score,
         system_key=system_key,
         redis_url=redis_url
     )
@@ -240,8 +255,8 @@ async def get_rag_context(
         return None
     
     context = format_context_for_llm(documents)
-    
-    return context or None
+
+    return f"{RAG_GUIDANCE}\n\n{context}" if context else None
 
 
 # Test standalone

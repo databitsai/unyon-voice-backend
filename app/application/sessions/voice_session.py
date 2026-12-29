@@ -981,6 +981,7 @@ Usa este contexto para personalizar tus respuestas y recordar conversaciones ant
             rag_content = await get_rag_context(
                 user_query,
                 top_k=self.coach_config.get('rag_top_k', 5),
+                min_score=float(self.coach_config.get('rag_min_score', 0.25)),
                 system_key=self.coach_config.get('system_key'),
                 redis_url=self.coach_config.get('redis_url') or None
             )

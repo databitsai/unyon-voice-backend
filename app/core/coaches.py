@@ -28,7 +28,8 @@ class CoachSpec:
     rag_enabled: bool = False
     rag_context_label: str = "Knowledge:"
     rag_top_k: int = 5
-    rag_min_score: float = 0.35
+    # Las preguntas habladas se parecen poco al texto legal: 0.35 dejaba fuera artículos correctos.
+    rag_min_score: float = 0.25
     vad_threshold: float = 0.9
     vad_prefix_padding_ms: int = 300
     vad_silence_duration_ms: int = 800
