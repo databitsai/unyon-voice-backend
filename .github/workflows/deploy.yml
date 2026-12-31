@@ -104,6 +104,7 @@ jobs:
             VC_SMTP_HOST=${{ vars.VC_SMTP_HOST || 'smtp-relay.brevo.com' }}
             VC_SMTP_PORT=587
             VC_SMTP_USER=${{ vars.VC_SMTP_USER }}
+            VC_SUPER_USER_EMAILS=${{ vars.VC_SUPER_USER_EMAILS }}
           flags: >-
             --service-account=${{ env.runtime_sa }}
             --allow-unauthenticated

@@ -4,6 +4,8 @@ Roles, con el mismo criterio que el frontend:
   - admin: user_metadata.role 'admin'/'administrador', o user_roles.global_role 'admin'/'super_admin',
     o is_super_admin.
   - auditor: user_metadata.role 'auditor' (los admin también auditan).
+  - super usuario: user_roles.global_role 'super_admin', is_super_admin, o su correo en
+    VC_SUPER_USER_EMAILS. Es el único que ve la bandeja de sugerencias de prompt.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, WebSocket
 
+from app.config.settings import settings
 from app.infrastructure.database.supabase_db import db
 
 ADMIN_METADATA_ROLES = {"admin", "administrador"}
@@ -35,6 +38,11 @@ class CurrentUser:
             or self.global_role in ADMIN_GLOBAL_ROLES
             or self.is_super_admin
         )
+
+    @property
+    def is_super_user(self) -> bool:
+        listed = {e.strip().lower() for e in settings.VC_SUPER_USER_EMAILS.split(",") if e.strip()}
+        return self.global_role == "super_admin" or self.is_super_admin or self.email.lower() in listed
 
     @property
     def is_auditor(self) -> bool:
@@ -113,6 +121,12 @@ async def get_current_user(authorization: Optional[str] = Header(default=None)) 
 async def require_admin(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
     if not user.is_admin:
         raise HTTPException(status_code=403, detail="Solo administradores")
+    return user
+
+
+async def require_super_user(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    if not user.is_super_user:
+        raise HTTPException(status_code=403, detail="Solo el super usuario")
     return user
 
 

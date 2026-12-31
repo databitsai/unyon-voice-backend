@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     APP_VERSION: str = "dev"
 
+    # Correos (CSV) de super usuario, además de user_roles.global_role = super_admin.
+    VC_SUPER_USER_EMAILS: str = ""
+
     # Orígenes permitidos (CSV). "*" = cualquiera (solo para desarrollo).
     VC_CORS_ORIGINS: str = "*"
 

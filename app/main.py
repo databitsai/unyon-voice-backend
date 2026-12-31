@@ -7,12 +7,14 @@ Estructura por capas como SIGMA:
   app/infrastructure  BD (Supabase por URL + llave), RAG (Redis), prompts (CORE-UNYON)
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import conversations, health, knowledge, prompts_admin, rag, realtime
+from app.api.routes import conversations, health, knowledge, prompt_suggestions, prompts_admin, rag, realtime
+from app.application.prompt_suggestions import weekly_loop
 from app.application.sessions.session_manager import session_manager
 from app.config.settings import settings
 from app.infrastructure.database.supabase_db import db
@@ -28,7 +30,9 @@ async def lifespan(_: FastAPI):
     except Exception as e:  # noqa: BLE001
         print(f"[Server] ADVERTENCIA: No se pudo conectar a la BD: {e}")
         print("[Server] El servidor continuará sin persistencia de historial")
+    weekly = asyncio.create_task(weekly_loop())  # sugerencias de prompt cada semana
     yield
+    weekly.cancel()
     await session_manager.close_all_sessions()
     await db.close()
     await close_redis_clients()
@@ -47,5 +51,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (health, conversations, rag, prompts_admin, knowledge, realtime):
+for module in (health, conversations, rag, prompts_admin, knowledge, prompt_suggestions, realtime):
     app.include_router(module.router)
